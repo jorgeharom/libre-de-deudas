@@ -25,6 +25,12 @@ export const MAX_MONTHLY_RATE = 0.15
 export const MAX_DEBT_NAME_LENGTH = 60
 export const MAX_INSTALLMENTS = 600
 
+/** Límites de las referencias a operaciones del informe de deudas (CMF). */
+export const MAX_SOURCE_REFS = 20
+export const MAX_SOURCE_REF_LENGTH = 64
+/** Letras, números, espacios y guiones: el formato de los códigos de operación. */
+export const SOURCE_REF_PATTERN = /^[A-Za-z0-9 -]+$/
+
 export interface Debt {
   readonly id: string
   /** Nombre que reconoce la persona, p. ej. "Tarjeta Banco Estado". */
@@ -42,6 +48,12 @@ export interface Debt {
   readonly dueDay: number
   /** Cuotas que faltan, si es un crédito en cuotas fijas. */
   readonly remainingInstallments: number | null
+  /**
+   * Códigos de las operaciones del informe de deudas de la CMF que forman
+   * esta deuda (una tarjeta puede venir en varias líneas). Vacío si se
+   * registró a mano. Permite actualizar el saldo al importar un informe nuevo.
+   */
+  readonly sourceRefs: readonly string[]
   /** Fecha y hora ISO 8601. */
   readonly createdAt: string
   readonly updatedAt: string
@@ -69,6 +81,27 @@ export function assertValidDebt(debt: Debt): void {
   ) {
     throw new DomainError(`Las cuotas restantes deben estar entre 1 y ${String(MAX_INSTALLMENTS)}.`)
   }
+  assertValidSourceRefs(debt.sourceRefs)
+}
+
+export function assertValidSourceRefs(refs: readonly string[]): void {
+  if (refs.length > MAX_SOURCE_REFS) throw new DomainError('La deuda tiene demasiadas referencias de operación.')
+  for (const ref of refs) {
+    if (ref.length === 0 || ref.length > MAX_SOURCE_REF_LENGTH || !SOURCE_REF_PATTERN.test(ref)) {
+      throw new DomainError('Una referencia de operación no es válida.')
+    }
+  }
+  if (new Set(refs).size !== refs.length) throw new DomainError('La deuda tiene referencias de operación repetidas.')
+}
+
+/** Une referencias sin repetir, conservando el orden. */
+export function mergeSourceRefs(current: readonly string[], incoming: readonly string[]): string[] {
+  return [...new Set([...current, ...incoming])]
+}
+
+/** true si la deuda viene de alguna de esas operaciones del informe. */
+export function matchesAnySourceRef(debt: Pick<Debt, 'sourceRefs'>, refs: readonly string[]): boolean {
+  return refs.some((ref) => debt.sourceRefs.includes(ref))
 }
 
 export function isPaidOff(debt: Pick<Debt, 'balance'>): boolean {

@@ -5,6 +5,7 @@
 import type { Clock, DataStore, IdGenerator } from '../application/ports'
 import { BackupService } from '../application/services/backupService'
 import { BudgetService } from '../application/services/budgetService'
+import { DebtImportService } from '../application/services/debtImportService'
 import { DebtService } from '../application/services/debtService'
 import { PaymentService } from '../application/services/paymentService'
 import { PlanService } from '../application/services/planService'
@@ -14,6 +15,7 @@ import { IcsCalendarSerializer } from '../infrastructure/calendar/icsCalendarSer
 import { WebCryptoBackupCipher } from '../infrastructure/crypto/webCryptoBackupCipher'
 import { WebCryptoPinHasher } from '../infrastructure/crypto/webCryptoPinHasher'
 import { createDatabase, type LibreDatabase } from '../infrastructure/db/database'
+import { CmfDebtReportCsvParser } from '../infrastructure/import/cmfDebtReportCsvParser'
 import {
   DexieBudgetItemRepository,
   DexieDataStore,
@@ -28,6 +30,7 @@ export interface AppContainer {
   readonly store: DataStore
   readonly clock: Clock
   readonly debts: DebtService
+  readonly debtImport: DebtImportService
   readonly payments: PaymentService
   readonly budget: BudgetService
   readonly plan: PlanService
@@ -60,6 +63,13 @@ export function createContainer(options: ContainerOptions = {}): AppContainer {
     store,
     clock,
     debts: new DebtService({ debts: debtRepository, payments: paymentRepository, transactions, clock, ids }),
+    debtImport: new DebtImportService({
+      debts: debtRepository,
+      parser: new CmfDebtReportCsvParser(),
+      transactions,
+      clock,
+      ids,
+    }),
     payments: new PaymentService({ debts: debtRepository, payments: paymentRepository, transactions, clock, ids }),
     budget: new BudgetService({ items: budgetRepository, clock, ids }),
     plan: new PlanService(settingsRepository),

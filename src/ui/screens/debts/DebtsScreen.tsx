@@ -9,22 +9,27 @@ import { ConfirmSheet, Sheet } from '../../components/Sheet'
 import { DEBT_KIND_LABELS } from '../../labels'
 import { useRunner } from '../../useRunner'
 import { BalanceForm, DebtForm, PaymentForm } from './DebtForms'
+import { ImportCmf } from './ImportCmf'
+
+/** Acción con la que se abre la pantalla (desde el Resumen). */
+export type DebtsIntent = 'create' | 'import'
 
 type Panel =
   | { readonly kind: 'none' }
   | { readonly kind: 'create' }
+  | { readonly kind: 'import' }
   | { readonly kind: 'detail' | 'edit' | 'pay' | 'balance' | 'delete'; readonly debtId: string }
   | { readonly kind: 'delete-payment'; readonly debtId: string; readonly paymentId: string }
 
 interface DebtsScreenProps {
-  /** Abre directo el formulario de nueva deuda (desde el Resumen). */
-  readonly startWithCreate: boolean
+  /** Abre directo el formulario de nueva deuda o la importación. */
+  readonly startWith: DebtsIntent | null
 }
 
-export function DebtsScreen({ startWithCreate }: DebtsScreenProps) {
+export function DebtsScreen({ startWith }: DebtsScreenProps) {
   const { container, data } = useApp()
   const run = useRunner()
-  const [panel, setPanel] = useState<Panel>(startWithCreate ? { kind: 'create' } : { kind: 'none' })
+  const [panel, setPanel] = useState<Panel>(startWith ? { kind: startWith } : { kind: 'none' })
 
   const debts = useMemo(
     () =>
@@ -45,21 +50,35 @@ export function DebtsScreen({ startWithCreate }: DebtsScreenProps) {
     <section className="screen" aria-labelledby="debts-title">
       <header className="screen__header">
         <h1 id="debts-title">Mis deudas</h1>
-        <button
-          type="button"
-          className="button button--small"
-          onClick={() => {
-            setPanel({ kind: 'create' })
-          }}
-        >
-          <Icon name="plus" /> Agregar
-        </button>
+        <div className="screen__actions">
+          <button
+            type="button"
+            className="button button--small button--secondary"
+            onClick={() => {
+              setPanel({ kind: 'import' })
+            }}
+          >
+            Importar
+          </button>
+          <button
+            type="button"
+            className="button button--small"
+            onClick={() => {
+              setPanel({ kind: 'create' })
+            }}
+          >
+            <Icon name="plus" /> Agregar
+          </button>
+        </div>
       </header>
 
       {debts.length === 0 ? (
         <div className="card empty">
           <p>Todavía no registras deudas.</p>
-          <p className="muted">Empieza por la que más te preocupa. Necesitas el saldo, la cuota, la tasa mensual y el día de vencimiento.</p>
+          <p className="muted">
+            Importa tu informe de deudas de la CMF o agrégalas a mano. Para el plan necesitas el saldo, la cuota, la tasa
+            mensual y el día de vencimiento.
+          </p>
         </div>
       ) : (
         <ul className="list">
@@ -78,6 +97,10 @@ export function DebtsScreen({ startWithCreate }: DebtsScreenProps) {
 
       <Sheet open={panel.kind === 'create'} title="Nueva deuda" onClose={close}>
         <DebtForm onDone={close} />
+      </Sheet>
+
+      <Sheet open={panel.kind === 'import'} title="Importar informe de la CMF" onClose={close}>
+        <ImportCmf onDone={close} />
       </Sheet>
 
       {selected && (

@@ -1,7 +1,7 @@
 {
   "name": "libre-de-deudas",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "App personal (PWA) para ordenar y pagar deudas: plan avalancha / bola de nieve, presupuesto y recordatorios.",
   "type": "module",
   "license": "UNLICENSED",

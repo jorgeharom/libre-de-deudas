@@ -12,6 +12,8 @@ import {
 import {
   applyPayment,
   assertValidDebt,
+  matchesAnySourceRef,
+  mergeSourceRefs,
   monthlyInterest,
   paymentCoversInterest,
   payoffProgress,
@@ -35,6 +37,7 @@ function makeDebt(overrides: Partial<Debt> = {}): Debt {
     minimumPayment: 40_000,
     dueDay: 5,
     remainingInstallments: null,
+    sourceRefs: [],
     createdAt: NOW,
     updatedAt: NOW,
     ...overrides,
@@ -91,6 +94,19 @@ describe('debt', () => {
     expect(() => assertValidDebt(makeDebt({ dueDay: 32 }))).toThrow(DomainError)
     expect(() => assertValidDebt(makeDebt({ balance: 10.5 }))).toThrow(DomainError)
     expect(() => assertValidDebt(makeDebt({ remainingInstallments: 0 }))).toThrow(DomainError)
+  })
+
+  it('valida las referencias a operaciones del informe CMF', () => {
+    expect(() => assertValidDebt(makeDebt({ sourceRefs: ['817999TCRNTCR5502125517 11'] }))).not.toThrow()
+    expect(() => assertValidDebt(makeDebt({ sourceRefs: ['a;b'] }))).toThrow(DomainError)
+    expect(() => assertValidDebt(makeDebt({ sourceRefs: ['x', 'x'] }))).toThrow(DomainError)
+    expect(() => assertValidDebt(makeDebt({ sourceRefs: ['x'.repeat(65)] }))).toThrow(DomainError)
+  })
+
+  it('une referencias sin repetir y detecta coincidencias', () => {
+    expect(mergeSourceRefs(['a', 'b'], ['b', 'c'])).toEqual(['a', 'b', 'c'])
+    expect(matchesAnySourceRef(makeDebt({ sourceRefs: ['a', 'b'] }), ['z', 'b'])).toBe(true)
+    expect(matchesAnySourceRef(makeDebt({ sourceRefs: [] }), ['a'])).toBe(false)
   })
 
   it('calcula el interés mensual y si la cuota lo cubre', () => {

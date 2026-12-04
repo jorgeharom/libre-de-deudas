@@ -4,7 +4,15 @@
  */
 import { z } from 'zod'
 import { BUDGET_ITEM_TYPES, MAX_BUDGET_NAME_LENGTH } from '../domain/budget'
-import { DEBT_KINDS, MAX_DEBT_NAME_LENGTH, MAX_INSTALLMENTS, MAX_MONTHLY_RATE } from '../domain/debt'
+import {
+  DEBT_KINDS,
+  MAX_DEBT_NAME_LENGTH,
+  MAX_INSTALLMENTS,
+  MAX_MONTHLY_RATE,
+  MAX_SOURCE_REF_LENGTH,
+  MAX_SOURCE_REFS,
+  SOURCE_REF_PATTERN,
+} from '../domain/debt'
 import { isIsoDate } from '../domain/dates'
 import { MAX_PESOS } from '../domain/money'
 import { MAX_NOTE_LENGTH } from '../domain/payment'
@@ -100,6 +108,7 @@ const idSchema = z
   .max(64)
   .regex(/^[A-Za-z0-9_-]+$/)
 const timestampSchema = z.iso.datetime()
+const sourceRefSchema = z.string().min(1).max(MAX_SOURCE_REF_LENGTH).regex(SOURCE_REF_PATTERN)
 
 const debtRecordSchema = z.strictObject({
   id: idSchema,
@@ -111,6 +120,8 @@ const debtRecordSchema = z.strictObject({
   minimumPayment: pesos('Cuota'),
   dueDay: z.number().int().min(1).max(31),
   remainingInstallments: z.number().int().min(1).max(MAX_INSTALLMENTS).nullable(),
+  // Los respaldos de la versión 1 no traen este campo: se asume vacío.
+  sourceRefs: z.array(sourceRefSchema).max(MAX_SOURCE_REFS).default([]),
   createdAt: timestampSchema,
   updatedAt: timestampSchema,
 })
@@ -134,11 +145,13 @@ const budgetItemRecordSchema = z.strictObject({
 })
 
 export const BACKUP_APP_ID = 'libre-de-deudas'
-export const BACKUP_SCHEMA_VERSION = 1
+/** Versión actual del formato de respaldo. La 2 agrega las referencias a operaciones CMF. */
+export const BACKUP_SCHEMA_VERSION = 2
 
 export const backupDocumentSchema = z.strictObject({
   app: z.literal(BACKUP_APP_ID),
-  schemaVersion: z.literal(BACKUP_SCHEMA_VERSION),
+  // Se siguen aceptando respaldos de la versión 1 (compatibilidad hacia atrás).
+  schemaVersion: z.union([z.literal(1), z.literal(BACKUP_SCHEMA_VERSION)]),
   exportedAt: timestampSchema,
   data: z.strictObject({
     debts: z.array(debtRecordSchema).max(500),
@@ -152,14 +165,25 @@ export const backupDocumentSchema = z.strictObject({
 })
 export type BackupDocument = z.infer<typeof backupDocumentSchema>
 
-/** Valida y devuelve los datos limpios, o lanza ValidationError con mensajes por campo. */
-export function parseInput<T>(schema: z.ZodType<T>, input: unknown): T {
+export type ValidationOutcome<T> =
+  | { readonly ok: true; readonly data: T }
+  | { readonly ok: false; readonly fieldErrors: Readonly<Record<string, string>> }
+
+/** Valida sin lanzar: devuelve los datos limpios o el primer error de cada campo. */
+export function validateInput<T>(schema: z.ZodType<T>, input: unknown): ValidationOutcome<T> {
   const result = schema.safeParse(input)
-  if (result.success) return result.data
+  if (result.success) return { ok: true, data: result.data }
   const fieldErrors: Record<string, string> = {}
   for (const issue of result.error.issues) {
     const key = issue.path.length > 0 ? String(issue.path[0]) : 'form'
     fieldErrors[key] ??= issue.message
   }
-  throw new ValidationError(fieldErrors)
+  return { ok: false, fieldErrors }
+}
+
+/** Valida y devuelve los datos limpios, o lanza ValidationError con mensajes por campo. */
+export function parseInput<T>(schema: z.ZodType<T>, input: unknown): T {
+  const outcome = validateInput(schema, input)
+  if (outcome.ok) return outcome.data
+  throw new ValidationError(outcome.fieldErrors)
 }

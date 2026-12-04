@@ -6,6 +6,14 @@ import type { GeneratedFile } from '../application/ports'
 
 export type DeliveryResult = 'shared' | 'downloaded' | 'cancelled'
 
+/** El archivo elegido supera el tamaño permitido. */
+export class FileTooLargeError extends Error {
+  override readonly name = 'FileTooLargeError'
+  constructor() {
+    super('El archivo es demasiado grande.')
+  }
+}
+
 /**
  * Entrega un archivo generado. Con `preferShare`, en iPhone abre el menú
  * Compartir (permite "Guardar en Archivos"); si no se puede, lo descarga.
@@ -40,8 +48,22 @@ export async function deliverFile(file: GeneratedFile, preferShare: boolean): Pr
 
 /** Lee un archivo de texto elegido por la persona, con tope de tamaño. */
 export async function readTextFile(file: File, maxBytes: number): Promise<string> {
-  if (file.size > maxBytes) throw new RangeError('El archivo es demasiado grande.')
+  if (file.size > maxBytes) throw new FileTooLargeError()
   return file.text()
+}
+
+/**
+ * Lee un archivo de texto como UTF-8 y, si no es UTF-8 válido, como
+ * Windows-1252 (el formato que usa Excel en Chile para los CSV con tildes).
+ */
+export async function readTextFileAnyEncoding(file: File, maxBytes: number): Promise<string> {
+  if (file.size > maxBytes) throw new FileTooLargeError()
+  const bytes = await file.arrayBuffer()
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes)
+  }
 }
 
 /** Pide al navegador que no borre los datos de la app para liberar espacio. */

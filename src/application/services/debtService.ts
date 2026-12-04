@@ -11,6 +11,23 @@ import {
   type DebtUpdateInput,
 } from '../schemas'
 
+/**
+ * Arma una deuda nueva a partir de datos ya validados. La usan el registro
+ * manual y la importación del informe CMF, para que ambas sigan las mismas reglas.
+ */
+export function buildNewDebt(data: DebtInput, id: string, nowIso: string, sourceRefs: readonly string[]): Debt {
+  const debt: Debt = {
+    id,
+    ...data,
+    originalBalance: data.balance,
+    sourceRefs: [...sourceRefs],
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  }
+  assertValidDebt(debt)
+  return debt
+}
+
 export interface DebtServiceDeps {
   readonly debts: DebtRepository
   readonly payments: PaymentRepository
@@ -29,15 +46,7 @@ export class DebtService {
 
   async create(input: DebtInput): Promise<Debt> {
     const data = parseInput(debtInputSchema, input)
-    const now = this.deps.clock.now().toISOString()
-    const debt: Debt = {
-      id: this.deps.ids.newId(),
-      ...data,
-      originalBalance: data.balance,
-      createdAt: now,
-      updatedAt: now,
-    }
-    assertValidDebt(debt)
+    const debt = buildNewDebt(data, this.deps.ids.newId(), this.deps.clock.now().toISOString(), [])
     await this.deps.debts.save(debt)
     return debt
   }

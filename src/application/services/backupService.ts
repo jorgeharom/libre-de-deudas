@@ -51,7 +51,7 @@ export class BackupService {
       schemaVersion: BACKUP_SCHEMA_VERSION,
       exportedAt: now.toISOString(),
       data: {
-        debts: [...data.debts],
+        debts: data.debts.map((debt) => ({ ...debt, sourceRefs: [...debt.sourceRefs] })),
         payments: [...data.payments],
         budgetItems: [...data.budgetItems],
         plan: { strategy: data.settings.strategy, extraMonthly: data.settings.extraMonthly },

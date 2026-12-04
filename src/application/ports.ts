@@ -5,7 +5,8 @@
  */
 import type { BudgetItem } from '../domain/budget'
 import type { CalendarDate } from '../domain/dates'
-import type { Debt } from '../domain/debt'
+import type { Debt, DebtKind } from '../domain/debt'
+import type { Pesos } from '../domain/money'
 import type { Payment } from '../domain/payment'
 import type { PinHash, Settings } from './settings'
 
@@ -81,6 +82,32 @@ export interface ReminderEvent {
   readonly date: CalendarDate
   readonly title: string
   readonly description: string
+}
+
+/** Operación de crédito tal como viene en un informe de deudas. */
+export interface ReportedOperation {
+  /** Código de la operación (identifica la deuda entre un informe y otro). */
+  readonly reference: string
+  readonly institution: string
+  /** Tipo de crédito como lo escribe el informe, p. ej. "Tarjeta de crédito". */
+  readonly creditType: string
+  readonly kind: DebtKind
+  readonly currentAmount: Pesos
+  /** "Carga financiera": lo que corresponde pagar en el mes según el calendario de pago. */
+  readonly monthlyCharge: Pesos
+  readonly finalDueDate: CalendarDate | null
+  /** Suma de los montos en mora. */
+  readonly overdueAmount: Pesos
+}
+
+export interface DebtReport {
+  readonly reportDate: CalendarDate
+  readonly operations: readonly ReportedOperation[]
+}
+
+/** Lee el contenido de un informe de deudas. Lanza ImportFileError si el formato no calza. */
+export interface DebtReportParser {
+  parse(content: string): DebtReport
 }
 
 export interface CalendarSerializer {

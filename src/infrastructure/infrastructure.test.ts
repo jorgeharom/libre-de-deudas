@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto'
+import { Dexie } from 'dexie'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createContainer } from '../app/container'
 import { BackupError } from '../application/errors'
@@ -9,6 +10,7 @@ import { WebCryptoBackupCipher } from './crypto/webCryptoBackupCipher'
 import { WebCryptoPinHasher } from './crypto/webCryptoPinHasher'
 import { createDatabase, type LibreDatabase } from './db/database'
 import { DexieDebtRepository, DexieTransactionRunner } from './db/dexieRepositories'
+import { sampleCmfReport } from './import/cmfReportFixture'
 
 /** Iteraciones bajas solo para que las pruebas sean rápidas. */
 const FAST = 1_000
@@ -208,5 +210,81 @@ describe('Integración con IndexedDB (Dexie)', () => {
     expect(file.filename).toBe('vencimientos-2026-12-04.ics')
     expect(file.mimeType).toBe('text/calendar')
     expect(file.content.match(/BEGIN:VEVENT/g)).toHaveLength(12)
+  })
+})
+
+describe('Compatibilidad hacia atrás', () => {
+  const legacyDebt = {
+    id: 'legacy-1',
+    name: 'Tarjeta antigua',
+    kind: 'tarjeta',
+    balance: 500_000,
+    originalBalance: 600_000,
+    monthlyRate: 0.025,
+    minimumPayment: 40_000,
+    dueDay: 5,
+    remainingInstallments: null,
+    createdAt: '2026-12-01T10:00:00.000Z',
+    updatedAt: '2026-12-01T10:00:00.000Z',
+  }
+
+  it('migra la base de datos de la versión 1 sin perder datos', async () => {
+    const name = `legacy-${crypto.randomUUID()}`
+    const v1 = new Dexie(name)
+    v1.version(1).stores({ debts: 'id', payments: 'id, debtId', budgetItems: 'id', settings: 'key' })
+    await v1.table('debts').put(legacyDebt)
+    v1.close()
+
+    const db = createDatabase(name)
+    const migrated = await new DexieDebtRepository(db).findById('legacy-1')
+    expect(migrated).toEqual({ ...legacyDebt, sourceRefs: [] })
+    db.close()
+    await db.delete()
+  })
+
+  it('restaura respaldos creados con la versión 1', async () => {
+    const db = createDatabase(`test-${crypto.randomUUID()}`)
+    const app = createContainer({ db, clock: new FixedClock('2026-12-04T15:00:00.000Z'), ids: new SequentialIds(), cryptoIterations: FAST })
+    const v1Document = {
+      app: 'libre-de-deudas',
+      schemaVersion: 1,
+      exportedAt: '2026-12-02T10:00:00.000Z',
+      data: { debts: [legacyDebt], payments: [], budgetItems: [], plan: { strategy: 'avalanche', extraMonthly: 0 } },
+    }
+    const file = await new WebCryptoBackupCipher(FAST).encrypt(JSON.stringify(v1Document), 'clave-antigua')
+    await app.backup.importBackup(file, 'clave-antigua')
+    const data = await app.store.readAll()
+    expect(data.debts[0]).toEqual({ ...legacyDebt, sourceRefs: [] })
+    db.close()
+    await db.delete()
+  })
+})
+
+describe('Importación del informe CMF (integración)', () => {
+  it('lee el CSV, propone deudas y las guarda con sus códigos', async () => {
+    const db = createDatabase(`test-${crypto.randomUUID()}`)
+    const app = createContainer({ db, clock: new FixedClock('2026-12-04T15:00:00.000Z'), ids: new SequentialIds(), cryptoIterations: FAST })
+    const preview = await app.debtImport.preview(sampleCmfReport())
+    expect(preview.proposals).toHaveLength(5)
+    const card = preview.proposals.find((proposal) => proposal.parts === 3)
+    if (!card) throw new Error('sin tarjeta agrupada')
+    await app.debtImport.apply([
+      {
+        action: 'create',
+        key: card.key,
+        refs: card.refs,
+        input: { name: card.suggestedName, kind: card.kind, balance: card.balance, monthlyRate: 0.029, minimumPayment: 60_000, dueDay: 5, remainingInstallments: null },
+      },
+    ])
+    const again = await app.debtImport.preview(sampleCmfReport())
+    expect(again.proposals.find((proposal) => proposal.key === card.key)?.existingDebt?.balance).toBe(1_020_000)
+
+    // El respaldo conserva los códigos de operación.
+    const backup = await app.backup.exportBackup('clave-larga-1')
+    const other = createContainer({ db: createDatabase(`test-${crypto.randomUUID()}`), clock: new FixedClock('2026-12-04T15:00:00.000Z'), cryptoIterations: FAST })
+    await other.backup.importBackup(backup.content, 'clave-larga-1')
+    expect((await other.store.readAll()).debts[0]?.sourceRefs).toEqual(card.refs)
+    db.close()
+    await db.delete()
   })
 })

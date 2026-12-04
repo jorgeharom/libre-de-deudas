@@ -21,13 +21,29 @@ export const DEFAULT_DATABASE_NAME = 'libre-de-deudas'
 
 export function createDatabase(name: string = DEFAULT_DATABASE_NAME): LibreDatabase {
   const db = new Dexie(name) as LibreDatabase
-  // Versión 1 del esquema. Para cambios futuros se agrega version(2) con su
-  // migración; nunca se edita una versión ya publicada.
+  // Cada cambio de esquema agrega una versión nueva con su migración;
+  // nunca se edita una versión ya publicada.
   db.version(1).stores({
     debts: 'id',
     payments: 'id, debtId',
     budgetItems: 'id',
     settings: 'key',
   })
+  // Versión 2: las deudas guardan las referencias a operaciones del informe CMF.
+  db.version(2)
+    .stores({
+      debts: 'id',
+      payments: 'id, debtId',
+      budgetItems: 'id',
+      settings: 'key',
+    })
+    .upgrade(async (transaction) => {
+      await transaction
+        .table<{ sourceRefs?: unknown }>('debts')
+        .toCollection()
+        .modify((debt) => {
+          if (!Array.isArray(debt.sourceRefs)) debt.sourceRefs = []
+        })
+    })
   return db
 }

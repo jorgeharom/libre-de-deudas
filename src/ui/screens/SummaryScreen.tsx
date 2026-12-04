@@ -7,13 +7,13 @@ import { capitalizeFirst, formatDuration, formatMonthYear, formatPesos, formatSh
 import { useApp } from '../AppContext'
 import { Icon } from '../components/icons'
 import { STRATEGY_LABELS } from '../labels'
-import type { Tab } from '../Shell'
+import type { NavigateOptions, Tab } from '../Shell'
 
 const UPCOMING_LIMIT = 4
 const BACKUP_REMINDER_DAYS = 30
 
 interface SummaryScreenProps {
-  readonly onNavigate: (tab: Tab, options?: { readonly createDebt?: boolean }) => void
+  readonly onNavigate: (tab: Tab, options?: NavigateOptions) => void
 }
 
 export function SummaryScreen({ onNavigate }: SummaryScreenProps) {
@@ -45,10 +45,19 @@ export function SummaryScreen({ onNavigate }: SummaryScreenProps) {
             type="button"
             className="button button--block"
             onClick={() => {
-              onNavigate('deudas', { createDebt: true })
+              onNavigate('deudas', { debtsIntent: 'import' })
             }}
           >
-            <Icon name="plus" /> Agregar mi primera deuda
+            Importar mi informe de deudas (CMF)
+          </button>
+          <button
+            type="button"
+            className="button button--block button--secondary"
+            onClick={() => {
+              onNavigate('deudas', { debtsIntent: 'create' })
+            }}
+          >
+            <Icon name="plus" /> Agregar una deuda a mano
           </button>
         </div>
         <p className="disclaimer">Tus datos se guardan solo en este teléfono.</p>

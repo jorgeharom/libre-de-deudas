@@ -373,7 +373,7 @@ function BackupImportForm({ onDone }: { readonly onDone: () => void }) {
       content = await readTextFile(selectedFile, MAX_BACKUP_CHARS)
     } catch (error) {
       setBusy(false)
-      show(error instanceof RangeError ? error.message : describeError(error), 'error')
+      show(describeError(error), 'error')
       return
     }
     const result = await run(() => container.backup.importBackup(content, password))

@@ -1,5 +1,13 @@
-import { BackupError, NotFoundError, PinLockedError, ValidationError } from '../application/errors'
+import {
+  BackupError,
+  ImportFileError,
+  ImportValidationError,
+  NotFoundError,
+  PinLockedError,
+  ValidationError,
+} from '../application/errors'
 import { DomainError } from '../domain/errors'
+import { FileTooLargeError } from './platform'
 
 /** Mensaje entendible para mostrar a la persona. Los errores inesperados se registran en la consola. */
 export function describeError(error: unknown): string {
@@ -8,7 +16,10 @@ export function describeError(error: unknown): string {
     error instanceof DomainError ||
     error instanceof NotFoundError ||
     error instanceof BackupError ||
-    error instanceof PinLockedError
+    error instanceof ImportFileError ||
+    error instanceof ImportValidationError ||
+    error instanceof PinLockedError ||
+    error instanceof FileTooLargeError
   ) {
     return error.message
   }
