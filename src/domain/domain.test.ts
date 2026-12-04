@@ -97,7 +97,7 @@ describe('debt', () => {
   })
 
   it('valida las referencias a operaciones del informe CMF', () => {
-    expect(() => assertValidDebt(makeDebt({ sourceRefs: ['817999TCRNTCR5502125517 11'] }))).not.toThrow()
+    expect(() => assertValidDebt(makeDebt({ sourceRefs: ['817999TCRNTCR1234567890 11'] }))).not.toThrow()
     expect(() => assertValidDebt(makeDebt({ sourceRefs: ['a;b'] }))).toThrow(DomainError)
     expect(() => assertValidDebt(makeDebt({ sourceRefs: ['x', 'x'] }))).toThrow(DomainError)
     expect(() => assertValidDebt(makeDebt({ sourceRefs: ['x'.repeat(65)] }))).toThrow(DomainError)
