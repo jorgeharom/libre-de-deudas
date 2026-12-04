@@ -91,6 +91,10 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
         cleanupOutdatedCaches: true,
+        // La versión nueva se activa apenas se descarga, sin esperar a que se
+        // cierren todas las ventanas; se ve al volver a abrir la app.
+        skipWaiting: true,
+        clientsClaim: true,
       },
     }),
   ],
